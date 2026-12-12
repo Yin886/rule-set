@@ -1,0 +1,42 @@
+name: Sync upstream
+
+on:
+  schedule:
+    - cron: "30 0 * * *"
+    - cron: "30 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+      - name: Sync ruleset and master from upstream
+        run: |
+          set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/QuixoticHeart/rule-set.git
+          git fetch upstream +refs/heads/master:refs/remotes/upstream/master +refs/heads/ruleset:refs/remotes/upstream/ruleset
+          git push --force origin refs/remotes/upstream/ruleset:refs/heads/ruleset
+          if [ "$(git rev-parse HEAD^ 2>/dev/null || echo none)" = "$(git rev-parse refs/remotes/upstream/master)" ]; then
+            echo "master already synced"
+          else
+            cp .github/workflows/sync-upstream.yml /tmp/sync-upstream.yml
+            git reset --hard refs/remotes/upstream/master
+            mkdir -p .github/workflows
+            cp /tmp/sync-upstream.yml .github/workflows/sync-upstream.yml
+            git add .github/workflows/sync-upstream.yml
+            git commit -m "Add daily upstream sync workflow"
+            git push --force origin HEAD:master
+          fi
